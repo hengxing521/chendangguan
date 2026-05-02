@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>守卫陈塘关 - 移动端适配版</title>
+    <style>
+        /* ================= 基础重置与布局 ================= */
+        body { margin: 0; padding: 0; background-color: #0d1117; color: #c9d1d9; font-family: 'Microsoft YaHei', sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; user-select: none; touch-action: none; /* 移动端：阻止双击缩放和默认手势 */ }
+        #gameContainer { 
+            position: relative; 
+            width: 100vw; 
+            max-width: 1000px; 
+            aspect-ratio: 10 / 6; 
+            height: auto; 
+            background: #161b22; 
+            border: 4px solid #30363d; 
+            border-radius: 8px; 
+            overflow: hidden; 
+            box-shadow: 0 0 50px rgba(0,0,0,0.8); 
+            touch-action: none; /* 强制拦截画布内的滑动操作 */
+        }
+        canvas { display: block; width: 100%; height: 100%; }
+        
+        /* ================= 顶部状态栏 UI ================= */
+        #topUI { position: absolute; top: 15px; width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 0 25px; box-sizing: border-box; pointer-events: none; z-index: 5; }
+        #timeDisplay { background: rgba(0,0,0,0.8); padding: 8px 25px; border-radius: 20px; border: 2px solid #d35400; color: #f39c12; font-weight: bold; font-size: 20px; text-shadow: 0 0 10px #e67e22; }
+        .res-text { font-weight: bold; font-size: 20px; text-shadow: 2px 2px 4px #000; background: rgba(0,0,0,0.5); padding: 5px 15px; border-radius: 10px; }
+        #coinUI { color: #ff7675; }
+        #baseHpUI { color: #55efc4; }
+        
+        /* 右上角控制按钮 */
+        .right-btns { pointer-events: auto; display: flex; gap: 15px; }
+        .control-btn { background: rgba(211, 84, 0, 0.8); border: 2px solid #f39c12; color: white; width: 45px; height: 45px; border-radius: 50%; cursor: pointer; font-weight: bold; font-size: 16px; transition: 0.2s; }
+        .control-btn:hover { background: rgba(243, 156, 18, 1); transform: scale(1.1); }
+
+        /* ================= 侧边经验条 UI ================= */
+        #expUI { position: absolute; left: 20px; top: 100px; height: 400px; width: 18px; background: rgba(0,0,0,0.8); border-radius: 9px; border: 2px solid #58a6ff; display: flex; flex-direction: column; justify-content: flex-end; box-shadow: 0 0 15px rgba(88,166,255,0.3); z-index: 5; }
+        #expFill { width: 100%; height: 0%; background: linear-gradient(to top, #1f6feb, #8a2be2, #ff7b72); border-radius: 7px; transition: height 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        #levelText { position: absolute; bottom: -35px; left: -16px; width: 50px; text-align: center; color: #f0e68c; font-weight: bold; font-size: 18px; text-shadow: 0 0 8px #000; }
+
+        /* ================= 升级三选一面板 ================= */
+        #levelUpOverlay { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 10; flex-direction: column; justify-content: center; align-items: center; backdrop-filter: blur(5px); }
+        #levelUpTitle { color: #f0e68c; font-size: 36px; margin-bottom: 30px; text-shadow: 0 0 20px #e67e22; font-weight: bold; letter-spacing: 4px; text-align: center; }
+        #cardsContainer { display: flex; gap: 30px; margin-bottom: 40px; flex-wrap: wrap; justify-content: center; }
+        
+        /* 技能卡片基础样式 */
+        .skill-card { width: 220px; height: 320px; border-radius: 12px; padding: 20px; cursor: pointer; display: flex; flex-direction: column; align-items: center; text-align: center; transition: all 0.2s ease; box-sizing: border-box; position: relative; background: #21262d; overflow: hidden; }
+        .skill-card:hover { transform: translateY(-15px) scale(1.05); z-index: 11; }
+        
+        /* 图鉴品质光效 (绿/蓝/紫/金) */
+        .q-green { border: 3px solid #2ea043; box-shadow: 0 0 20px rgba(46,160,67,0.2); }
+        .q-green:hover { box-shadow: 0 0 30px rgba(46,160,67,0.6); }
+        .q-blue { border: 3px solid #3182ce; box-shadow: 0 0 20px rgba(49,130,206,0.2); }
+        .q-blue:hover { box-shadow: 0 0 30px rgba(49,130,206,0.6); }
+        .q-purple { border: 3px solid #805ad5; box-shadow: 0 0 20px rgba(128,90,213,0.3); }
+        .q-purple:hover { box-shadow: 0 0 35px rgba(128,90,213,0.8); }
+        .q-gold { border: 3px solid #ecc94b; box-shadow: 0 0 25px rgba(236,201,75,0.4); animation: goldPulse 2s infinite alternate; background: linear-gradient(180deg, #21262d 0%, #3b3116 100%); }
+        @keyframes goldPulse { from { box-shadow: 0 0 20px rgba(236,201,75,0.4); } to { box-shadow: 0 0 50px rgba(236,201,75,1); } }
+
+        /* 卡片内部元素 */
+        .skill-icon { width: 80px; height: 80px; background: rgba(0,0,0,0.6); border-radius: 50%; margin-bottom: 15px; border: 2px solid rgba(255,255,255,0.2); display:flex; justify-content:center; align-items:center; font-size: 40px; text-shadow: 0 0 10px rgba(255,255,255,0.5); }
+        .skill-name { font-weight: bold; color: #ffffff; margin-bottom: 12px; font-size: 22px; text-shadow: 2px 2px 4px #000; }
+        .skill-desc { font-size: 14px; color: #8b949e; line-height: 1.6; }
+        .skill-cat { position: absolute; top: 10px; right: 10px; font-size: 12px; background: rgba(0,0,0,0.8); padding: 4px 8px; border-radius: 4px; font-weight: bold; }
+
+        /* 刷新按钮 */
+        #refreshBtn { background: linear-gradient(135deg, #d32f2f, #f57c00); border: 2px solid #ffb300; padding: 12px 40px; color: white; border-radius: 25px; cursor: pointer; font-weight: bold; font-size: 20px; box-shadow: 0 5px 15px rgba(0,0,0,0.5); transition: 0.2s; }
+        #refreshBtn:hover { filter: brightness(1.2); transform: scale(1.05); }
+        
+        /* ================= 结算面板 ================= */
+        #gameOverOverlay { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 20; flex-direction: column; justify-content: center; align-items: center; }
+
+        /* ================= 移动端专项适配 ================= */
+        @media (max-width: 768px) {
+            #topUI { top: 5px; padding: 0 10px; gap: 5px; }
+            #timeDisplay { padding: 4px 10px; font-size: 12px; }
+            .res-text { font-size: 12px; padding: 4px 8px; }
+            .control-btn { width: 30px; height: 30px; font-size: 12px; }
+            .right-btns { gap: 5px; }
+
+            #expUI { height: 200px; left: 10px; top: 60px; width: 12px; }
+            #levelText { font-size: 12px; left: -19px; bottom: -25px; }
+
+            #levelUpTitle { font-size: 22px; margin-bottom: 15px; }
+            #cardsContainer { gap: 10px; margin-bottom: 20px; }
+            
+            /* 手机端缩小卡片 */
+            .skill-card { width: 110px; height: 180px; padding: 10px; border-radius: 8px; }
+            .skill-card:hover { transform: none; } /* 移动端取消悬浮动画 */
+            .skill-icon { width: 40px; height: 40px; font-size: 20px; margin-bottom: 8px; }
+            .skill-name { font-size: 14px; margin-bottom: 5px; }
+            .skill-desc { font-size: 10px; line-height: 1.2; }
+            .skill-cat { font-size: 10px; padding: 2px 4px; top: 5px; right: 5px; }
+
+            #refreshBtn { padding: 8px 25px; font-size: 16px; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <canvas id="gameCanvas" width="1000" height="600"></canvas>
+    
+    <div id="topUI">
+        <div id="coinUI" class="res-text">🔥 重燃币: <span id="coinCount">50</span></div>
+        <div id="timeDisplay">守卫时间: <span id="timerText">00:00</span></div>
+        <div id="baseHpUI" class="res-text">🛡️ 陈塘关: <span id="baseHpDisplay">10</span>/10</div>
+        
+        <div class="right-btns">
+            <button class="control-btn" id="speedBtn" onclick="window.toggleSpeed()">1.0x</button>
+            <button class="control-btn" id="pauseBtn" onclick="window.togglePause()">II</button>
+        </div>
+    </div>
+
+    <div id="expUI">
+        <div id="expFill"></div>
+        <div id="levelText">LV.<span id="levelDisplay">1</span></div>
+    </div>
+
+    <div id="levelUpOverlay">
+        <div id="levelUpTitle">选择你的修行流派</div>
+        <div id="cardsContainer"></div>
+        <div style="display: flex; flex-direction: column; align-items: center;">
+            <div id="refreshBtn" onclick="window.refreshSkills()">刷新强化选项 🔥 5</div>
+            <div style="font-size: 14px; color: #8b949e; margin-top: 10px;">本轮剩余刷新次数: <span id="refreshTimes" style="color:white">3</span></div>
+        </div>
+    </div>
+
+    <div id="gameOverOverlay">
+        <h1 style="color:#ff4757; font-size: 50px; margin-bottom: 10px; text-shadow: 0 0 20px #ff4757;">防线失守</h1>
+        <p style="font-size: 24px; color: #dfe6e9; margin-bottom: 40px; text-align: center;">
+            坚守时长: <span id="finalTime" style="color:#fdcb6e"></span> <br>
+            击退妖魔: <span id="finalKills" style="color:#fdcb6e">0</span>
+        </p>
+        <button onclick="location.reload()" style="padding: 15px 50px; font-size: 22px; cursor: pointer; background: #2ed573; color: white; border: none; border-radius: 8px; font-weight: bold;">再战一次</button>
+    </div>
+</div>
+
+<script>
+    /** ==========================================
+     * 1. 核心引擎与全局状态变量
+     * ========================================== */
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let gameState = 'playing'; // 状态：playing(进行中), paused(暂停), levelup(升级中), gameover(结束)
+    let gameSpeed = 1.0;       // 倍速控制变量 (1.0 或 2.0)
+    let frames = 0;            // 游戏帧数计数器
+    let playTimeSeconds = 0;   // 游戏时间(秒)
+    let kills = 0;             // 击杀数
+    
+    // 经济与刷新系统
+    let refreshCoins = 50; 
+    let maxRefreshTimes = 3; 
+    let currentRefreshTimes = 3;
+
+    // 实体渲染队列
+    let enemies = [];          
+    let bullets = [];          
+    let boomerangs = [];       
+    let explosions = [];       
+    let aoguangZones = [];     
+    let damageTexts = [];      
+
+    /** ==========================================
+     * 2. 玩家属性与【移动端输入适配系统】
+     * ========================================== */
+    let player = {
+        level: 1, exp: 0, expNeeded: 30,
+        x: 500, y: 550,                  
+        baseHp: 10, maxBaseHp: 10,       
+        
+        damage: 25, fireRate: 30, fireCooldown: 0, multiShot: 1, pierce: 1, comboChance: 0, critRate: 0.05, critDmg: 1.5,
+        dmgAmp: 1.0, cdRed: 0,
+        
+        sk_boomerang: { level: 0, bounces: 4, cd: 0 },
+        sk_arrowRain: { level: 0, duration: 1, cd: 0 },
+        sk_homing: { level: 0, amount: 1 },
+        sk_explosive: { level: 0, radius: 50 },
+        sk_aoyin: { level: 0, cd: 0 },
+        sk_aoguang: { level: 0, cd: 0 },
+        sk_nezhaRing: { level: 0, cd: 0 },
+
+        eff_freeze: 0, eff_slow: 0, eff_knockback: 0,
+        ele_fire: 0, ele_wind: 0, ele_water: 0
+    };
+
+    // 追踪器：同时兼容鼠标和手指坐标
+    let mouse = { x: 500, y: 0 };
+
+    // --- 重点优化：坐标转换映射 ---
+    // 无论浏览器窗口如何缩放或拉伸，都能将屏幕点击精确映射到游戏内部的 1000x600 画布坐标
+    function updateAim(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        mouse.x = (clientX - rect.left) * scaleX;
+        mouse.y = (clientY - rect.top) * scaleY;
+    }
+
+    // PC端：鼠标滑动瞄准
+    canvas.addEventListener('mousemove', e => updateAim(e.clientX, e.clientY));
+
+    // 移动端：手指触摸瞄准
+    canvas.addEventListener('touchstart', e => {
+        updateAim(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+
+    // 移动端：手指滑动瞄准
+    canvas.addEventListener('touchmove', e => {
+        e.preventDefault(); // 阻止浏览器默认的下拉刷新和屏幕滚动行为
+        updateAim(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+
+
+    /** ==========================================
+     * 3. 技能图鉴数据库
+     * ========================================== */
+    const skillDB = [
+        { id: 'atk_scatter', name: '散射', cat: '普攻强化', q: 'blue', desc: '普攻一次射出更多箭矢。<br>升级：+2箭矢，+15%伤害，+1穿透', icon: '🏹', apply: () => { player.multiShot += 2; player.dmgAmp += 0.15; player.pierce += 1; } },
+        { id: 'atk_pierce', name: '穿透', cat: '普攻强化', q: 'green', desc: '箭矢可贯穿多个目标不衰减。<br>升级：+3穿透，+20%伤害', icon: '🎯', apply: () => { player.pierce += 3; player.dmgAmp += 0.20; } },
+        { id: 'atk_combo', name: '连射', cat: '普攻强化', q: 'blue', desc: '普攻概率连击，额外射出一波箭。<br>升级：+20%触发概率', icon: '⚡', apply: () => { player.comboChance += 0.20; } },
+        { id: 'atk_crit', name: '暴击强化', cat: '普攻强化', q: 'purple', desc: '提升爆发伤害。<br>升级：暴击率+15%，暴击伤害+50%', icon: '🗡️', apply: () => { player.critRate += 0.15; player.critDmg += 0.50; } },
+        { id: 'atk_speed', name: '攻速强化', cat: '普攻强化', q: 'green', desc: '射速更快。<br>升级：普攻间隔-15%', icon: '💨', apply: () => { player.fireRate = Math.max(5, player.fireRate * 0.85); } },
+        { id: 'auto_boom', name: '回旋之刃', cat: '自动技能', q: 'gold', desc: '【无尽T0神技】发射飞镖全局反弹切割！每次升级反弹+2次', icon: '🪃', apply: () => { player.sk_boomerang.level++; player.sk_boomerang.bounces += 2; player.cdRed += 0.1; } },
+        { id: 'auto_rain', name: '满天箭雨', cat: '自动技能', q: 'purple', desc: '大范围高频落箭。<br>升级：增加落箭数量与伤害', icon: '🌧️', apply: () => { player.sk_arrowRain.level++; player.sk_arrowRain.duration += 1; } },
+        { id: 'auto_exp', name: '爆炸箭', cat: '自动技能', q: 'purple', desc: '命中后产生范围爆炸溅射。<br>升级：扩大范围', icon: '💥', apply: () => { player.sk_explosive.level++; player.sk_explosive.radius += 15; } },
+        { id: 'auto_homing', name: '追踪箭', cat: '自动技能', q: 'blue', desc: '自动锁定最近怪物，稳定补漏。<br>升级：追踪角度更灵敏', icon: '👁️', apply: () => { player.sk_homing.level++; } },
+        { id: 'cc_freeze', name: '极寒冰冻', cat: '控制技能', q: 'purple', desc: '防漏怪核心。<br>攻击有15%概率彻底冻结怪物2秒', icon: '🧊', apply: () => { player.eff_freeze += 0.15; } },
+        { id: 'cc_slow', name: '泥泞减速', cat: '控制技能', q: 'green', desc: '攻击使命中怪物降低30%移速', icon: '🐌', apply: () => { player.eff_slow += 0.30; } },
+        { id: 'cc_knock', name: '强力击退', cat: '控制技能', q: 'purple', desc: '救命技能。<br>攻击有20%概率将怪物强制击退', icon: '🛡️', apply: () => { player.eff_knockback += 0.20; } },
+        { id: 'ult_aoyin', name: '全屏冰冻(敖隐)', cat: '大招', q: 'gold', desc: '每隔15秒全场绝对冻结3秒，保命神器！', icon: '🐉', apply: () => { player.sk_aoyin.level++; } },
+        { id: 'ult_aoguang', name: '破浪龙域(敖光)', cat: '大招', q: 'gold', desc: '生成增伤区域，区域内妖魔受伤害+30%', icon: '🌊', apply: () => { player.sk_aoguang.level++; } },
+        { id: 'ult_nezha', name: '乾坤圈(哪吒)', cat: '大招', q: 'gold', desc: '对场上血量最高怪物造成巨额单体伤害', icon: '⭕', apply: () => { player.sk_nezhaRing.level++; } },
+        { id: 'ele_wind', name: '风元素', cat: '元素附加', q: 'blue', desc: '普攻产生旋风，聚拢周围怪物', icon: '🌪️', apply: () => { player.ele_wind += 1; } },
+        { id: 'ele_fire', name: '火元素', cat: '元素附加', q: 'purple', desc: '普攻命中附带真火，附加持续灼烧掉血', icon: '🔥', apply: () => { player.ele_fire += 1; } },
+        { id: 'ele_water', name: '水元素', cat: '元素附加', q: 'blue', desc: '水系精通，额外加深减速效果20%', icon: '💧', apply: () => { player.ele_water += 0.2; } }
+    ];
+    let currentCards = []; 
+
+    /** ==========================================
+     * 4. 核心战斗算法与特效系统
+     * ========================================== */
+    function getRealCd(baseFrames) { return Math.max(30, Math.floor(baseFrames * (1 - player.cdRed))); }
+    function calcDamage(baseDmgModifier = 1.0, inAoGuangZone = false) {
+        let dmg = player.damage * player.dmgAmp * baseDmgModifier;
+        if (inAoGuangZone) dmg *= 1.3; 
+        let isCrit = Math.random() < player.critRate;
+        if (isCrit) dmg *= player.critDmg;
+        return { val: Math.floor(dmg), crit: isCrit };
+    }
+    function isInAoGuangZone(x, y) {
+        for(let z of aoguangZones) { if (Math.hypot(x - z.x, y - z.y) < z.radius) return true; }
+        return false;
+    }
+
+    function applyHitEffects(e, damageMod = 1.0, isCrit = false, isFromBullet = true) {
+        if (e.isDead) return;
+        let inZone = isInAoGuangZone(e.x, e.y);
+        let dmgInfo = calcDamage(damageMod, inZone);
+        dmgInfo.crit = dmgInfo.crit || isCrit; 
+        e.hp -= dmgInfo.val;
+        addDamageText(e.x, e.y - e.radius, dmgInfo.val, dmgInfo.crit);
+        
+        if (player.eff_freeze > 0 && Math.random() < player.eff_freeze) e.frozenTimer = 120; 
+        let totalSlow = player.eff_slow + player.ele_water;
+        if (totalSlow > 0) { e.slowRatio = Math.min(0.9, totalSlow); e.slowTimer = 90; }
+        
+        if (player.eff_knockback > 0 && Math.random() < player.eff_knockback) { e.y = Math.max(0, e.y - 50); e.stunTimer = 20; }
+        if (player.ele_fire > 0) e.burnTimer = 180; 
+        
+        if (player.ele_wind > 0 && isFromBullet) {
+            enemies.forEach(other => {
+                if(other === e || other.frozenTimer > 0) return;
+                let dx = e.x - other.x; let dy = e.y - other.y;
+                let dist = Math.hypot(dx, dy);
+                if(dist < 100 && dist > 0) { other.x += (dx / dist) * 20; other.y += (dy / dist) * 20; }
+            });
+        }
+        if (isFromBullet && player.sk_explosive.level > 0) createExplosion(e.x, e.y, player.sk_explosive.radius);
+        checkEnemyDeath(e);
+    }
+
+    function createExplosion(x, y, radius) {
+        explosions.push({ x: x, y: y, radius: radius, maxRadius: radius, life: 15, maxLife: 15 });
+        enemies.forEach(e => {
+            if (Math.hypot(e.x - x, e.y - y) < radius + e.radius) applyHitEffects(e, 0.5, false, false); 
+        });
+    }
+
+    /** ==========================================
+     * 5. 自动攻击机制与大招技能模块
+     * ========================================== */
+    function executeShoot(offsetX = 0, isCombo = false) {
+        let angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+        let spread = 0.15; 
+        let startOffset = (player.multiShot - 1) * spread / 2;
+        for(let i=0; i<player.multiShot; i++) {
+            let finalAngle = angle - startOffset + (i * spread) + offsetX;
+            let dmgInfo = calcDamage();
+            bullets.push({
+                x: player.x, y: player.y, vx: Math.cos(finalAngle) * 14, vy: Math.sin(finalAngle) * 14,
+                damage: dmgInfo.val, isCrit: dmgInfo.crit, pierceLeft: player.pierce, radius: 6, hitEnemies: new Set()
+            });
+        }
+    }
+
+    function shoot() {
+        if (player.fireCooldown <= 0 && enemies.length > 0) {
+            executeShoot();
+            if (player.comboChance > 0 && Math.random() < player.comboChance) {
+                setTimeout(() => { if(gameState === 'playing') executeShoot((Math.random()-0.5)*0.1, true); }, 100);
+            }
+            player.fireCooldown = player.fireRate;
+        }
+    }
+
+    function triggerBoomerang() {
+        if (player.sk_boomerang.level > 0 && enemies.length > 0) {
+            if (player.sk_boomerang.cd <= 0) {
+                let angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+                let speed = 10 + player.sk_boomerang.level; 
+                boomerangs.push({
+                    x: player.x, y: player.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+                    radius: 25, bouncesLeft: player.sk_boomerang.bounces, rotation: 0, hitCooldowns: new Map() 
+                });
+                player.sk_boomerang.cd = getRealCd(150); 
+            } else { player.sk_boomerang.cd--; }
+        }
+    }
+
+    function triggerArrowRain() {
+        if (player.sk_arrowRain.level > 0 && enemies.length > 0) {
+            if (player.sk_arrowRain.cd <= 0) {
+                let count = player.sk_arrowRain.duration * 5; 
+                for(let i=0; i<count; i++) {
+                    let target = enemies[Math.floor(Math.random() * enemies.length)];
+                    if(target) {
+                        let dmgInfo = calcDamage(0.8); 
+                        bullets.push({ x: target.x + (Math.random()*150 - 75), y: -50, vx: 0, vy: 20, damage: dmgInfo.val, isCrit: dmgInfo.crit, pierceLeft: 1, radius: 5, hitEnemies: new Set() });
+                    }
+                }
+                player.sk_arrowRain.cd = getRealCd(180); 
+            } else { player.sk_arrowRain.cd--; }
+        }
+    }
+
+    function triggerUltAoYin() {
+        if (player.sk_aoyin.level > 0) {
+            if (player.sk_aoyin.cd <= 0) {
+                enemies.forEach(e => e.frozenTimer = 180); 
+                document.getElementById('gameContainer').style.boxShadow = "inset 0 0 100px rgba(116, 185, 255, 0.8)";
+                setTimeout(() => document.getElementById('gameContainer').style.boxShadow = "0 0 50px rgba(0,0,0,0.8)", 500);
+                player.sk_aoyin.cd = getRealCd(900); 
+            } else { player.sk_aoyin.cd--; }
+        }
+    }
+
+    function triggerUltAoKuang() {
+        if (player.sk_aoguang.level > 0) {
+            if (player.sk_aoguang.cd <= 0) {
+                if (enemies.length > 0) {
+                    let target = enemies[Math.floor(Math.random() * enemies.length)];
+                    aoguangZones.push({ x: target.x, y: target.y, radius: 150 + (player.sk_aoguang.level * 20), life: 300 });
+                }
+                player.sk_aoguang.cd = getRealCd(480); 
+            } else { player.sk_aoguang.cd--; }
+        }
+    }
+
+    function triggerUltNezha() {
+        if (player.sk_nezhaRing.level > 0 && enemies.length > 0) {
+            if (player.sk_nezhaRing.cd <= 0) {
+                let target = enemies.reduce((prev, curr) => (prev.hp > curr.hp) ? prev : curr);
+                if (target) { applyHitEffects(target, 10.0 + (player.sk_nezhaRing.level * 5), true, false); createExplosion(target.x, target.y, 100); }
+                player.sk_nezhaRing.cd = getRealCd(600); 
+            } else { player.sk_nezhaRing.cd--; }
+        }
+    }
+
+    /** ==========================================
+     * 6. 怪物生成与寻路系统
+     * ========================================== */
+    const path = [ {x: 100, y: -20}, {x: 100, y: 150}, {x: 900, y: 150}, {x: 900, y: 400}, {x: 200, y: 400}, {x: 200, y: 650} ];
+
+    function spawnEnemy() {
+        let isBoss = Math.random() < 0.05 && playTimeSeconds > 30; 
+        let hp = (isBoss ? 300 : 50) + (playTimeSeconds * 5);
+        let spd = 0.8 + (playTimeSeconds * 0.005);
+        enemies.push({
+            x: path[0].x, y: path[0].y, pathIndex: 1, hp: hp, maxHp: hp, isBoss: isBoss, baseSpeed: spd, currentSpeed: spd,
+            radius: isBoss ? 35 : 22, color: isBoss ? '#e84393' : '#8e44ad', frozenTimer: 0, slowTimer: 0, slowRatio: 0, stunTimer: 0, burnTimer: 0
+        });
+    }
+
+    function checkEnemyDeath(e) {
+        if (e.hp <= 0 && !e.isDead) { e.isDead = true; kills++; let expGain = e.isBoss ? 50 : 15 + Math.floor(playTimeSeconds/10); gainExp(expGain); }
+    }
+
+    function updateBaseHp(amt) {
+        player.baseHp = Math.min(player.maxBaseHp, player.baseHp + amt);
+        document.getElementById('baseHpDisplay').innerText = player.baseHp;
+        if (player.baseHp <= 0) {
+            gameState = 'gameover';
+            document.getElementById('gameOverOverlay').style.display = 'flex';
+            document.getElementById('finalTime').innerText = document.getElementById('timerText').innerText;
+            document.getElementById('finalKills').innerText = kills;
+        }
+    }
+
+    /** ==========================================
+     * 7. 升级、经验与全局UI交互系统
+     * ========================================== */
+    function gainExp(amt) {
+        player.exp += amt;
+        if (player.exp >= player.expNeeded) {
+            player.exp -= player.expNeeded; player.level++; player.expNeeded = Math.floor(player.expNeeded * 1.5); triggerLevelUp();
+        }
+        document.getElementById('expFill').style.height = (player.exp / player.expNeeded * 100) + '%';
+        document.getElementById('levelDisplay').innerText = player.level;
+    }
+
+    function triggerLevelUp() {
+        gameState = 'levelup'; currentRefreshTimes = maxRefreshTimes; rollSkills(); updateLevelUpUI();
+        document.getElementById('levelUpOverlay').style.display = 'flex';
+    }
+
+    function rollSkills() {
+        let pool = [...skillDB].sort(() => 0.5 - Math.random()); currentCards = pool.slice(0, 3);
+    }
+
+    function updateLevelUpUI() {
+        const container = document.getElementById('cardsContainer');
+        container.innerHTML = '';
+        currentCards.forEach((skill, index) => {
+            const card = document.createElement('div');
+            card.className = `skill-card q-${skill.q}`;
+            let catColor = '#e3b341'; 
+            if(skill.q === 'green') catColor = '#2ea043'; else if(skill.q === 'blue') catColor = '#58a6ff'; else if(skill.q === 'purple') catColor = '#a371f7';
+            card.innerHTML = `<div class="skill-cat" style="color: ${catColor}">${skill.cat}</div><div class="skill-icon">${skill.icon}</div><div class="skill-name">${skill.name}</div><div class="skill-desc">${skill.desc}</div>`;
+            card.onclick = () => window.selectSkill(index);
+            container.appendChild(card);
+        });
+        document.getElementById('refreshTimes').innerText = currentRefreshTimes; document.getElementById('coinCount').innerText = refreshCoins;
+    }
+
+    window.selectSkill = function(index) { currentCards[index].apply(); document.getElementById('levelUpOverlay').style.display = 'none'; gameState = 'playing'; };
+    window.refreshSkills = function() {
+        if (currentRefreshTimes > 0 && refreshCoins >= 5) { refreshCoins -= 5; currentRefreshTimes--; rollSkills(); updateLevelUpUI(); document.getElementById('coinCount').innerText = refreshCoins; }
+    };
+    window.toggleSpeed = function() { gameSpeed = (gameSpeed === 1.0) ? 2.0 : 1.0; document.getElementById('speedBtn').innerText = gameSpeed.toFixed(1) + 'x'; };
+    window.togglePause = function() {
+        if (gameState === 'playing') { gameState = 'paused'; document.getElementById('pauseBtn').innerText = '▶'; } 
+        else if (gameState === 'paused') { gameState = 'playing'; document.getElementById('pauseBtn').innerText = 'II'; }
+    };
+
+    function addDamageText(x, y, dmg, isCrit) {
+        damageTexts.push({ x: x + (Math.random()*30 - 15), y: y, text: isCrit ? '💥' + dmg : '-' + dmg, color: isCrit ? '#f39c12' : '#ecf0f1', life: 40, maxLife: 40, size: isCrit ? 26 : 16 });
+    }
+
+    /** ==========================================
+     * 8. 游戏主循环 (更新与渲染)
+     * ========================================== */
+    function update() {
+        if (gameState !== 'playing') return;
+        for(let step = 0; step < gameSpeed; step++) {
+            frames++;
+            if (frames % 60 === 0) {
+                playTimeSeconds++;
+                let m = Math.floor(playTimeSeconds / 60).toString().padStart(2, '0'); let s = (playTimeSeconds % 60).toString().padStart(2, '0');
+                document.getElementById('timerText').innerText = `${m}:${s}`;
+            }
+
+            let spawnRate = Math.max(20, 80 - playTimeSeconds);
+            if (frames % Math.floor(spawnRate) === 0) spawnEnemy();
+            if (player.fireCooldown > 0) player.fireCooldown--;
+            
+            shoot(); triggerArrowRain(); triggerBoomerang(); triggerUltAoYin(); triggerUltAoKuang(); triggerUltNezha();
+
+            for (let i = aoguangZones.length - 1; i >= 0; i--) {
+                aoguangZones[i].life--; if(aoguangZones[i].life <= 0) aoguangZones.splice(i, 1);
+            }
+
+            for (let i = boomerangs.length - 1; i >= 0; i--) {
+                let bm = boomerangs[i];
+                bm.x += bm.vx; bm.y += bm.vy; bm.rotation += 0.4; 
+                let didBounce = false;
+
+                if (bm.x < bm.radius) { bm.x = bm.radius; bm.vx *= -1; didBounce = true; } else if (bm.x > canvas.width - bm.radius) { bm.x = canvas.width - bm.radius; bm.vx *= -1; didBounce = true; }
+                if (bm.y < bm.radius) { bm.y = bm.radius; bm.vy *= -1; didBounce = true; } else if (bm.y > canvas.height - 60 - bm.radius) { bm.y = canvas.height - 60 - bm.radius; bm.vy *= -1; didBounce = true; }
+
+                if (didBounce) bm.bouncesLeft--;
+                if (bm.bouncesLeft < 0) { boomerangs.splice(i, 1); continue; }
+
+                enemies.forEach(e => {
+                    if (e.isDead) return;
+                    if (Math.hypot(bm.x - e.x, bm.y - e.y) < bm.radius + e.radius) {
+                        let lastHit = bm.hitCooldowns.get(e) || -999;
+                        if (frames - lastHit > 15) { applyHitEffects(e, 1.5, false, false); bm.hitCooldowns.set(e, frames); }
+                    }
+                });
+            }
+
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                let b = bullets[i];
+                if (player.sk_homing.level > 0 && enemies.length > 0) {
+                    let target = enemies[0]; let minDist = Infinity;
+                    enemies.forEach(e => { let d = Math.hypot(e.x - b.x, e.y - b.y); if(d < minDist && !e.isDead) { minDist = d; target = e; } });
+                    if (target) {
+                        let angleToTarget = Math.atan2(target.y - b.y, target.x - b.x);
+                        let currentAngle = Math.atan2(b.vy, b.vx);
+                        let homingPower = 0.05 + (player.sk_homing.level * 0.02); 
+                        let newAngle = currentAngle + (angleToTarget - currentAngle) * homingPower;
+                        b.vx = Math.cos(newAngle) * 14; b.vy = Math.sin(newAngle) * 14;
+                    }
+                }
+                b.x += b.vx; b.y += b.vy;
+                if (b.x < 0 || b.x > canvas.width || b.y < 0 || b.y > canvas.height) { bullets.splice(i, 1); continue; }
+
+                let hitSomething = false;
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    let e = enemies[j];
+                    if (!b.hitEnemies.has(e) && !e.isDead) {
+                        if (Math.hypot(b.x - e.x, b.y - e.y) < b.radius + e.radius) {
+                            applyHitEffects(e, 1.0, b.isCrit, true); b.hitEnemies.add(e); b.pierceLeft--;
+                            if (b.pierceLeft <= 0) { hitSomething = true; break; }
+                        }
+                    }
+                }
+                if (hitSomething) bullets.splice(i, 1);
+            }
+
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                let e = enemies[i];
+                if (e.isDead) { enemies.splice(i, 1); continue; }
+                e.currentSpeed = e.baseSpeed;
+                if (e.frozenTimer > 0 || e.stunTimer > 0) { e.currentSpeed = 0; if(e.frozenTimer>0) e.frozenTimer--; if(e.stunTimer>0) e.stunTimer--; } 
+                else if (e.slowTimer > 0) { e.currentSpeed *= (1 - e.slowRatio); e.slowTimer--; }
+
+                if (e.burnTimer > 0) {
+                    e.burnTimer--;
+                    if (e.burnTimer % 60 === 0) { let burnDmg = Math.floor(player.damage * 0.4); e.hp -= burnDmg; addDamageText(e.x, e.y, burnDmg, false); checkEnemyDeath(e); }
+                }
+
+                let target = path[e.pathIndex];
+                if (!target) continue;
+                let dx = target.x - e.x; let dy = target.y - e.y; let dist = Math.hypot(dx, dy);
+                if (dist < e.currentSpeed) {
+                    e.x = target.x; e.y = target.y; e.pathIndex++;
+                    if (e.pathIndex >= path.length) { updateBaseHp(e.isBoss ? -3 : -1); enemies.splice(i, 1); }
+                } else { e.x += (dx / dist) * e.currentSpeed; e.y += (dy / dist) * e.currentSpeed; }
+            }
+
+            explosions.forEach(exp => exp.life--); explosions = explosions.filter(exp => exp.life > 0);
+            damageTexts.forEach(dt => { dt.y -= 1; dt.life--; }); damageTexts = damageTexts.filter(dt => dt.life > 0);
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.beginPath(); ctx.moveTo(path[0].x, path[0].y);
+        for(let i=1; i<path.length; i++) ctx.lineTo(path[i].x, path[i].y);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)'; ctx.lineWidth = 60; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+
+        aoguangZones.forEach(z => {
+            ctx.beginPath(); ctx.arc(z.x, z.y, z.radius, 0, Math.PI*2);
+            ctx.fillStyle = `rgba(41, 128, 185, ${0.1 + Math.sin(frames*0.1)*0.05})`; ctx.fill();
+            ctx.strokeStyle = `rgba(52, 152, 219, ${z.life/300})`; ctx.lineWidth = 2; ctx.stroke();
+        });
+
+        ctx.fillStyle = 'rgba(192, 57, 43, 0.3)'; ctx.fillRect(0, canvas.height - 60, canvas.width, 60);
+        ctx.fillStyle = '#c0392b'; ctx.fillRect(450, canvas.height - 60, 100, 60);
+
+        enemies.forEach(e => {
+            ctx.fillStyle = e.frozenTimer > 0 ? '#74b9ff' : (e.burnTimer > 0 ? '#ff7675' : (e.slowTimer > 0 ? '#b2bec3' : e.color));
+            ctx.beginPath(); ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2); ctx.fill();
+            
+            if (player.ele_wind > 0 && e.burnTimer <= 0 && e.frozenTimer <= 0) {
+                ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(e.x, e.y, e.radius + 6, frames*0.15, frames*0.15 + Math.PI); ctx.stroke();
+            }
+            ctx.fillStyle = '#fff';
+            let eyeOffset = e.isBoss ? 12 : 8; let eyeSize = e.isBoss ? 6 : 4;
+            ctx.beginPath(); ctx.arc(e.x - eyeOffset, e.y - 5, eyeSize, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(e.x + eyeOffset, e.y - 5, eyeSize, 0, Math.PI*2); ctx.fill();
+            if (e.isBoss) { 
+                ctx.fillStyle = '#f1c40f';
+                ctx.beginPath(); ctx.moveTo(e.x - 10, e.y - 25); ctx.lineTo(e.x - 5, e.y - 45); ctx.lineTo(e.x, e.y - 25); ctx.fill();
+                ctx.beginPath(); ctx.moveTo(e.x + 10, e.y - 25); ctx.lineTo(e.x + 5, e.y - 45); ctx.lineTo(e.x, e.y - 25); ctx.fill();
+            }
+            let barW = e.isBoss ? 60 : 40;
+            ctx.fillStyle = 'rgba(0,0,0,0.8)'; ctx.fillRect(e.x - barW/2, e.y + e.radius + 5, barW, 6);
+            ctx.fillStyle = '#ff4757'; ctx.fillRect(e.x - barW/2, e.y + e.radius + 5, barW * (e.hp / e.maxHp), 6);
+        });
+
+        explosions.forEach(exp => {
+            ctx.beginPath(); ctx.arc(exp.x, exp.y, exp.radius * (1 - exp.life/exp.maxLife), 0, Math.PI*2);
+            ctx.fillStyle = `rgba(243, 156, 18, ${exp.life/exp.maxLife * 0.6})`; ctx.fill();
+            ctx.strokeStyle = `rgba(230, 126, 34, ${exp.life/exp.maxLife})`; ctx.lineWidth = 3; ctx.stroke();
+        });
+
+        ctx.fillStyle = '#0984e3'; ctx.beginPath(); ctx.arc(player.x, player.y, 25, 0, Math.PI * 2); ctx.fill();
+        let angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+        ctx.beginPath(); ctx.moveTo(player.x, player.y);
+        ctx.lineTo(player.x + Math.cos(angle)*40, player.y + Math.sin(angle)*40);
+        ctx.strokeStyle = '#f1c40f'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.stroke();
+
+        ctx.shadowBlur = 15;
+        bullets.forEach(b => {
+            ctx.fillStyle = b.isCrit ? '#ff4757' : '#f1c40f'; ctx.shadowColor = ctx.fillStyle;
+            ctx.beginPath(); ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2); ctx.fill();
+        });
+        boomerangs.forEach(bm => {
+            ctx.save(); ctx.translate(bm.x, bm.y); ctx.rotate(bm.rotation); ctx.fillStyle = '#55efc4'; ctx.shadowColor = '#00b894';
+            ctx.beginPath();
+            ctx.moveTo(0, -bm.radius); ctx.lineTo(bm.radius * 0.3, -bm.radius * 0.3); ctx.lineTo(bm.radius, 0); ctx.lineTo(bm.radius * 0.3, bm.radius * 0.3);
+            ctx.lineTo(0, bm.radius); ctx.lineTo(-bm.radius * 0.3, bm.radius * 0.3); ctx.lineTo(-bm.radius, 0); ctx.lineTo(-bm.radius * 0.3, -bm.radius * 0.3);
+            ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, bm.radius * 0.3, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        });
+        ctx.shadowBlur = 0;
+
+        damageTexts.forEach(dt => {
+            ctx.fillStyle = `rgba(${dt.color === '#f39c12' ? '243,156,18' : '236,240,241'}, ${dt.life / dt.maxLife})`;
+            ctx.font = `bold ${dt.size}px Arial`; ctx.textAlign = 'center'; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.lineWidth = 4;
+            ctx.strokeText(dt.text, dt.x, dt.y); ctx.fillText(dt.text, dt.x, dt.y);
+        });
+    }
+
+    function loop() { update(); draw(); requestAnimationFrame(loop); }
+    loop();
+</script>
+</body>
+</html>
